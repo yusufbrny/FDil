@@ -125,7 +125,8 @@
     /* ── Flash kart ── */
     .flash-wrap {
         padding: 20px 24px;
-        overflow: hidden;
+        overflow-y: auto;
+        overflow-x: hidden;
     }
 
     .flash-card-wrap {
@@ -288,7 +289,7 @@
     }
 
     /* ── Home ekranı sidebar düzeni ── */
-    #screen-home {
+    #screen-home.active {
         grid-column: 1 / -1;
         display: grid !important;
         grid-template-columns: 280px 1fr;
@@ -849,10 +850,14 @@
     #screen-phrasal,
     #screen-phrasal-flash,
     #screen-phrasal-quiz,
+    #screen-prepositions,
+    #screen-prep-drill,
     #screen-dict,
     #screen-reading,
     #screen-speed,
     #screen-coach,
+    #screen-weekly,
+    #screen-weekly-drill,
     #screen-leaderboard,
     #screen-profile,
     #screen-unit {
@@ -871,42 +876,6 @@
 
     .mc-question {
         padding: 40px 40px;
-    }
-}
-
-/* ──────────────────────────────────────────────────────────────
-   DOKUNMATIK CİHAZ İYİLEŞTİRMELERİ
-   ────────────────────────────────────────────────────────────── */
-
-@media (hover: none) and (pointer: coarse) {
-
-    /* Hover efektlerini kaldır (dokunmatik'te gerekmez) */
-    .mode-card:hover,
-    .unit-card:hover,
-    .home-card:hover {
-        transform: none;
-        box-shadow: var(--shadow-sm);
-    }
-
-    .mc-opt:hover:not(.disabled) {
-        transform: none;
-        background: var(--card);
-        border-color: var(--border);
-    }
-
-    /* Dokunma alanlarını büyüt */
-    .mc-opt {
-        min-height: 52px;
-    }
-
-    .swipe-btn {
-        min-height: 52px;
-        padding: 14px 28px;
-    }
-
-    .header-btn,
-    .theme-btn {
-        min-height: 40px;
     }
 }
 
@@ -1215,6 +1184,68 @@
     border-radius: 12px;
     padding: 3px 8px;
     box-shadow: var(--shadow-sm);
+}
+
+/* ──────────────────────────────────────────────────────────────
+   DOKUNMATİK CİHAZ İYİLEŞTİRMELERİ
+   ────────────────────────────────────────────────────────────── */
+
+@media (hover: none) {
+    /* Hover efektlerini kaldır (dokunmatikte yapışkan hover önlemi) */
+    .mode-card:hover,
+    .unit-card:hover,
+    .home-card:hover,
+    .book-card:hover,
+    .dict-entry-card:hover {
+        transform: none;
+        box-shadow: var(--shadow-sm);
+        border-color: var(--border);
+    }
+
+    .unit-qbtn:hover {
+        border-color: var(--border);
+        color: var(--text2);
+        background: var(--bg);
+    }
+
+    .mc-opt:hover:not(.disabled) {
+        transform: none;
+        background: var(--card);
+        border-color: var(--border);
+    }
+
+    .swipe-btn:hover,
+    .flash-flip-btn:hover {
+        transform: none;
+    }
+
+    .header-btn:hover,
+    .theme-btn:hover {
+        border-color: var(--border2);
+        color: var(--text2);
+    }
+}
+
+@media (pointer: coarse) {
+    /* Dokunma alanlarını büyüt */
+    .mc-opt {
+        min-height: 52px;
+    }
+
+    .swipe-btn {
+        min-height: 52px;
+        padding: 14px 28px;
+    }
+
+    .header-btn,
+    .theme-btn {
+        min-height: 40px;
+    }
+
+    .pronounce-btn {
+        min-width: 42px;
+        min-height: 42px;
+    }
 }
 
 /* ──────────────────────────────────────────────────────────────

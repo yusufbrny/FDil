@@ -79,8 +79,8 @@ function openReading(id) {
     const style = knownWord
       ? 'background:rgba(46,204,113,0.15);border:1px solid rgba(46,204,113,0.4);border-radius:8px;padding:8px 10px;cursor:pointer;text-align:center;font-size:13px;font-weight:600;color:var(--success);display:flex;align-items:center;justify-content:space-between;gap:6px'
       : 'background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 10px;cursor:pointer;text-align:center;font-size:13px;font-weight:600;color:var(--accent);display:flex;align-items:center;justify-content:space-between;gap:6px';
-    return `<div class="reading-kw ${knownWord ? 'known' : ''}" data-word="${w}" data-passage-id="${passage.id}" style="${style}">
-            <span onclick="event.stopPropagation();showReadingWordPopup('${w}', this)">${w}</span>
+    return `<div class="reading-kw ${knownWord ? 'known' : ''}" data-word="${escQ(w)}" data-passage-id="${passage.id}" onclick="showReadingWordPopup('${escQ(w)}', this)" style="${style}">
+            <span>${esc(w)}</span>
             <span style="font-size:11px;opacity:0.7">${knownWord ? icon('check', 12) : ''}</span>
         </div>`;
   }).join('');

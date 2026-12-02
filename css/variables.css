@@ -189,6 +189,12 @@ html.light {
     font-family: var(--font-sans);
 }
 
+button, a, input, select, textarea, [role="button"],
+.home-card, .mode-card, .unit-card, .mc-opt, .wkd-opt,
+.learn-item, .pill, .reading-kw {
+    touch-action: manipulation;
+}
+
 ::selection {
     background: var(--accent);
     color: var(--on-accent);
@@ -213,6 +219,7 @@ html {
     height: 100%;
     height: -webkit-fill-available;
     overflow: hidden;
+    overscroll-behavior: none;
     background: var(--bg);
     color: var(--text);
     transition: background-color 0.4s ease;
@@ -222,13 +229,15 @@ body {
     height: 100%;
     height: -webkit-fill-available;
     overflow: hidden;
+    overscroll-behavior: none;
     background: var(--bg);
     color: var(--text);
 }
 
 #app {
-    height: 100dvh;
+    height: 100%;
     height: -webkit-fill-available;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     max-width: 520px;

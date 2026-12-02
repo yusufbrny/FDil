@@ -288,6 +288,8 @@
       this._twoFingerScroll = null;
       this._touchScrollDrag = null;
       this._lastPointerWasTouch = false;
+      this._textEditOpenedAt = 0;
+      this._lastTap = null;
       this.dragState = null;
       this.spacePanning = false;
       this.editingObjId = null;
@@ -302,16 +304,38 @@
       this._onPointerUp = this._handlePointerUp.bind(this);
       this._onWheel = this._handleWheel.bind(this);
       this._onDblClick = this._handleDblClick.bind(this);
+      this._onTouchPrevent = (e) => {
+        if (e.cancelable) e.preventDefault();
+      };
+      this._onLostPointerCapture = (e) => {
+        if (this.activePointers.has(e.pointerId) ||
+            (this.dragState && this.dragState.pointerId === e.pointerId) ||
+            (this._touchScrollDrag && this._touchScrollDrag.pointerId === e.pointerId)) {
+          this._handlePointerUp(e);
+        }
+      };
+      this._onWindowBlur = () => this._resetInteractionState();
+      this._onVisibilityChange = () => {
+        if (document.hidden) this._resetInteractionState();
+      };
 
       this.canvas.addEventListener('pointerdown', this._onPointerDown);
+      this.canvas.addEventListener('touchstart', this._onTouchPrevent, { passive: false });
+      this.canvas.addEventListener('touchmove', this._onTouchPrevent, { passive: false });
+      this.canvas.addEventListener('lostpointercapture', this._onLostPointerCapture);
       window.addEventListener('pointermove', this._onPointerMove);
       window.addEventListener('pointerup', this._onPointerUp);
       window.addEventListener('pointercancel', this._onPointerUp);
+      window.addEventListener('blur', this._onWindowBlur);
+      document.addEventListener('visibilitychange', this._onVisibilityChange);
       this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
       this.canvas.addEventListener('dblclick', this._onDblClick);
 
       if (this.textarea) {
-        this.textarea.addEventListener('blur', () => this.commitTextEdit());
+        this.textarea.addEventListener('blur', () => {
+          if (Date.now() - (this._textEditOpenedAt || 0) < 120) return;
+          this.commitTextEdit();
+        });
         this.textarea.addEventListener('keydown', (e) => {
           if (e.key === 'Escape') {
             e.stopPropagation();
@@ -341,9 +365,14 @@
 
     destroy() {
       this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+      this.canvas.removeEventListener('touchstart', this._onTouchPrevent);
+      this.canvas.removeEventListener('touchmove', this._onTouchPrevent);
+      this.canvas.removeEventListener('lostpointercapture', this._onLostPointerCapture);
       window.removeEventListener('pointermove', this._onPointerMove);
       window.removeEventListener('pointerup', this._onPointerUp);
       window.removeEventListener('pointercancel', this._onPointerUp);
+      window.removeEventListener('blur', this._onWindowBlur);
+      document.removeEventListener('visibilitychange', this._onVisibilityChange);
       this.canvas.removeEventListener('wheel', this._onWheel);
       this.canvas.removeEventListener('dblclick', this._onDblClick);
       if (this._ro) this._ro.disconnect();
@@ -786,7 +815,88 @@
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     }
 
+    _resetInteractionState() {
+      if (this.dragState) {
+        if (this.dragState.mode === 'drawFreehand' && this.dragState.obj && this.dragState.obj.points.length === 1) {
+          const p = this.dragState.obj.points[0];
+          this.dragState.obj.points.push({ x: p.x + 0.5, y: p.y + 0.5, p: p.p });
+        }
+        if (this.dragState.mode === 'drawFreehand' || this.dragState.mode === 'move' ||
+            this.dragState.mode === 'resize' || this.dragState.mode === 'resizeLine' ||
+            this.dragState.mode === 'rotate') {
+          this._notifyChange();
+        }
+      }
+      this.activePointers.clear();
+      this.pinchState = null;
+      this._twoFingerScroll = null;
+      this._touchScrollDrag = null;
+      this.dragState = null;
+      this._updateCursor();
+      this.requestRender();
+    }
+
+    _rollbackRecentDrag() {
+      const st = this.dragState;
+      if (!st || Date.now() - (st.startedAt || 0) >= 220) return false;
+
+      if (st.mode === 'drawFreehand' || st.mode === 'drawShape' || st.mode === 'drawLine') {
+        if (st.obj) {
+          this.page.objects = this.page.objects.filter(o => o.id !== st.obj.id);
+          this.selectedIds.delete(st.obj.id);
+        }
+        if (this.undoStack.length) {
+          this.undoStack.pop();
+          this._notifyHistory();
+        }
+        this.requestRender();
+        return true;
+      }
+
+      if (st.mode === 'erase') {
+        if (this.undoStack.length) {
+          this.page.objects = this.undoStack.pop();
+          this._notifyHistory();
+          this.requestRender();
+        }
+        return true;
+      }
+
+      if (st.mode === 'move' && Array.isArray(st.snapshots)) {
+        st.snapshots.forEach(({ obj, orig }) => {
+          this._restoreAndOffset(obj, orig, 0, 0);
+        });
+        if (this.undoStack.length) {
+          this.undoStack.pop();
+          this._notifyHistory();
+        }
+        this.requestRender();
+        return true;
+      }
+
+      if (st.mode === 'marquee') {
+        this.requestRender();
+        return true;
+      }
+
+      return false;
+    }
+
     _handlePointerDown(e) {
+      // True stylus palm rejection: ignore touch events while pen is actively drawing
+      if (e.pointerType === 'touch' && this.dragState && this.dragState.pointerType === 'pen') {
+        return;
+      }
+
+      // If pen arrives while touch scroll was active, hand over cleanly to pen
+      if (e.pointerType === 'pen') {
+        this._touchScrollDrag = null;
+        this._twoFingerScroll = null;
+        for (const [pid, pinfo] of this.activePointers.entries()) {
+          if (pinfo.pointerType === 'touch') this.activePointers.delete(pid);
+        }
+      }
+
       if (this.editingObjId) {
         this.commitTextEdit();
       }
@@ -798,33 +908,37 @@
         x: local.x,
         y: local.y,
         clientX: e.clientX,
-        clientY: e.clientY
+        clientY: e.clientY,
+        pointerType: e.pointerType
       });
 
-      // Two-finger gesture: page scroll in scrollMode, pinch zoom/pan otherwise
-      if (this.activePointers.size === 2) {
+      // Multi-finger gesture: page scroll in scrollMode, pinch zoom/pan otherwise
+      if (this.activePointers.size >= 2) {
         const pts = Array.from(this.activePointers.values());
         if (this.options.scrollMode) {
-          if (
-            this.dragState &&
-            this.dragState.mode === 'drawFreehand' &&
-            ((this.dragState.obj.points && this.dragState.obj.points.length <= 5) ||
-              Date.now() - (this.dragState.startedAt || 0) < 160)
-          ) {
-            this.page.objects = this.page.objects.filter(o => o.id !== this.dragState.obj.id);
-            if (this.undoStack.length) {
-              this.undoStack.pop();
-              this._notifyHistory();
+          if (this.dragState) {
+            const rolledBack = this._rollbackRecentDrag();
+            if (!rolledBack) {
+              if (this.dragState.mode === 'drawFreehand' && this.dragState.obj && this.dragState.obj.points.length === 1) {
+                const p = this.dragState.obj.points[0];
+                this.dragState.obj.points.push({ x: p.x + 0.5, y: p.y + 0.5, p: p.p });
+              }
+              if (this.dragState.mode === 'drawFreehand' || this.dragState.mode === 'erase' ||
+                  this.dragState.mode === 'move' || this.dragState.mode === 'resize' ||
+                  this.dragState.mode === 'resizeLine' || this.dragState.mode === 'rotate') {
+                this._notifyChange();
+              }
             }
-            this.requestRender();
           }
           this.dragState = null;
           this.pinchState = null;
           this._touchScrollDrag = null;
-          this._twoFingerScroll = {
-            lastMidX: (pts[0].clientX + pts[1].clientX) / 2,
-            lastMidY: (pts[0].clientY + pts[1].clientY) / 2
-          };
+          if (!this._twoFingerScroll) {
+            this._twoFingerScroll = {
+              lastMidX: (pts[0].clientX + pts[1].clientX) / 2,
+              lastMidY: (pts[0].clientY + pts[1].clientY) / 2
+            };
+          }
           return;
         }
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -844,6 +958,9 @@
         try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
         this.dragState = {
           mode: 'pan',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          startedAt: Date.now(),
           startLocal: local,
           startViewX: this.view.x,
           startViewY: this.view.y
@@ -854,6 +971,7 @@
 
       // Stylus-only palm rejection: single touch scrolls the page instead of drawing
       if (this.stylusOnly && e.pointerType === 'touch' && this.scrollContainer) {
+        try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
         this._touchScrollDrag = {
           pointerId: e.pointerId,
           lastClientX: e.clientX,
@@ -863,90 +981,8 @@
       }
 
       if (e.button !== 0 && e.pointerType === 'mouse') return;
-      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
 
       const world = this.screenToWorld(local.x, local.y);
-
-      if (this.tool === 'select') {
-        this._startSelectDown(world, e.shiftKey);
-        return;
-      }
-
-      if (this.tool === 'pen' || this.tool === 'highlighter') {
-        this._pushUndo();
-        const isHl = this.tool === 'highlighter';
-        const obj = {
-          id: uid(isHl ? 'hl' : 'pen'),
-          type: isHl ? 'highlighter' : 'freehand',
-          isStylus: !isHl && e.pointerType === 'pen',
-          points: [{ x: world.x, y: world.y, p: e.pressure || 0.5 }],
-          strokeColor: this.props.strokeColor,
-          strokeWidth: isHl ? Math.max(12, this.props.strokeWidth * 3) : this.props.strokeWidth,
-          strokeStyle: isHl ? 'solid' : this.props.strokeStyle,
-          opacity: isHl ? 0.36 : this.props.opacity
-        };
-        this.page.objects.push(obj);
-        this.dragState = { mode: 'drawFreehand', obj, startedAt: Date.now() };
-        this.requestRender();
-        return;
-      }
-
-      if (this.tool === 'eraser') {
-        this._pushUndo();
-        this.dragState = { mode: 'erase', erasedAny: false, lastWorld: world };
-        this._eraseAt(world);
-        this.requestRender();
-        return;
-      }
-
-      if (this.tool === 'shape') {
-        this._pushUndo();
-        const sx = this._snapVal(world.x);
-        const sy = this._snapVal(world.y);
-        const obj = {
-          id: uid('shp'),
-          type: this.shapeKind,
-          x: sx,
-          y: sy,
-          w: 4,
-          h: 4,
-          strokeColor: this.props.strokeColor,
-          fillColor: this.props.fillColor,
-          strokeWidth: this.props.strokeWidth,
-          strokeStyle: this.props.strokeStyle,
-          opacity: this.props.opacity,
-          rotation: 0,
-          text: '',
-          fontSize: this.props.fontSize,
-          fontFamily: this.props.fontFamily
-        };
-        this.page.objects.push(obj);
-        this.dragState = { mode: 'drawShape', obj, originX: sx, originY: sy };
-        this.requestRender();
-        return;
-      }
-
-      if (this.tool === 'line') {
-        this._pushUndo();
-        const sx = this._snapVal(world.x);
-        const sy = this._snapVal(world.y);
-        const obj = {
-          id: uid('ln'),
-          type: this.lineKind,
-          x1: sx,
-          y1: sy,
-          x2: sx,
-          y2: sy,
-          strokeColor: this.props.strokeColor,
-          strokeWidth: this.props.strokeWidth,
-          strokeStyle: this.props.strokeStyle,
-          opacity: this.props.opacity
-        };
-        this.page.objects.push(obj);
-        this.dragState = { mode: 'drawLine', obj, originX: sx, originY: sy };
-        this.requestRender();
-        return;
-      }
 
       if (this.tool === 'text') {
         this._pushUndo();
@@ -996,13 +1032,130 @@
         return;
       }
 
+      try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+      if (this.tool === 'select') {
+        this._startSelectDown(world, e.shiftKey, e.pointerId, e.pointerType);
+        return;
+      }
+
+      if (this.tool === 'pen' || this.tool === 'highlighter') {
+        this._pushUndo();
+        const isHl = this.tool === 'highlighter';
+        const obj = {
+          id: uid(isHl ? 'hl' : 'pen'),
+          type: isHl ? 'highlighter' : 'freehand',
+          isStylus: !isHl && e.pointerType === 'pen',
+          points: [{ x: world.x, y: world.y, p: e.pressure || 0.5 }],
+          strokeColor: this.props.strokeColor,
+          strokeWidth: isHl ? Math.max(12, this.props.strokeWidth * 3) : this.props.strokeWidth,
+          strokeStyle: isHl ? 'solid' : this.props.strokeStyle,
+          opacity: isHl ? 0.36 : this.props.opacity
+        };
+        this.page.objects.push(obj);
+        this.dragState = {
+          mode: 'drawFreehand',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          obj,
+          startedAt: Date.now()
+        };
+        this.requestRender();
+        return;
+      }
+
+      if (this.tool === 'eraser') {
+        this._pushUndo();
+        this.dragState = {
+          mode: 'erase',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          startedAt: Date.now(),
+          erasedAny: false,
+          lastWorld: world
+        };
+        this._eraseAt(world);
+        this.requestRender();
+        return;
+      }
+
+      if (this.tool === 'shape') {
+        this._pushUndo();
+        const sx = this._snapVal(world.x);
+        const sy = this._snapVal(world.y);
+        const obj = {
+          id: uid('shp'),
+          type: this.shapeKind,
+          x: sx,
+          y: sy,
+          w: 4,
+          h: 4,
+          strokeColor: this.props.strokeColor,
+          fillColor: this.props.fillColor,
+          strokeWidth: this.props.strokeWidth,
+          strokeStyle: this.props.strokeStyle,
+          opacity: this.props.opacity,
+          rotation: 0,
+          text: '',
+          fontSize: this.props.fontSize,
+          fontFamily: this.props.fontFamily
+        };
+        this.page.objects.push(obj);
+        this.dragState = {
+          mode: 'drawShape',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          startedAt: Date.now(),
+          obj,
+          originX: sx,
+          originY: sy
+        };
+        this.requestRender();
+        return;
+      }
+
+      if (this.tool === 'line') {
+        this._pushUndo();
+        const sx = this._snapVal(world.x);
+        const sy = this._snapVal(world.y);
+        const obj = {
+          id: uid('ln'),
+          type: this.lineKind,
+          x1: sx,
+          y1: sy,
+          x2: sx,
+          y2: sy,
+          strokeColor: this.props.strokeColor,
+          strokeWidth: this.props.strokeWidth,
+          strokeStyle: this.props.strokeStyle,
+          opacity: this.props.opacity
+        };
+        this.page.objects.push(obj);
+        this.dragState = {
+          mode: 'drawLine',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          startedAt: Date.now(),
+          obj,
+          originX: sx,
+          originY: sy
+        };
+        this.requestRender();
+        return;
+      }
+
       if (this.tool === 'laser') {
-        this.dragState = { mode: 'laser' };
+        this.dragState = {
+          mode: 'laser',
+          pointerId: e.pointerId,
+          pointerType: e.pointerType,
+          startedAt: Date.now()
+        };
         this._pushLaserPoint(world);
       }
     }
 
-    _startSelectDown(world, shiftKey) {
+    _startSelectDown(world, shiftKey, pointerId, pointerType) {
       // Check resize/rotate handle on single unlocked selection first
       if (this.selectedIds.size === 1) {
         const onlyId = Array.from(this.selectedIds)[0];
@@ -1015,15 +1168,28 @@
               const b = getObjBounds(sel);
               this.dragState = {
                 mode: 'rotate',
+                pointerId,
+                pointerType,
+                startedAt: Date.now(),
                 obj: sel,
                 cx: b.x + b.w / 2,
                 cy: b.y + b.h / 2
               };
             } else if (LINE_TYPES.has(sel.type)) {
-              this.dragState = { mode: 'resizeLine', obj: sel, endpoint: handle };
+              this.dragState = {
+                mode: 'resizeLine',
+                pointerId,
+                pointerType,
+                startedAt: Date.now(),
+                obj: sel,
+                endpoint: handle
+              };
             } else {
               this.dragState = {
                 mode: 'resize',
+                pointerId,
+                pointerType,
+                startedAt: Date.now(),
                 obj: sel,
                 handle: handle,
                 orig: cloneDeep(sel)
@@ -1049,6 +1215,10 @@
           this._pushUndo();
           this.dragState = {
             mode: 'move',
+            pointerId,
+            pointerType,
+            startedAt: Date.now(),
+            hitObj: hit,
             startWorld: world,
             snapshots: movable.map(o => ({ obj: o, orig: cloneDeep(o) })),
             moved: false
@@ -1061,6 +1231,9 @@
         }
         this.dragState = {
           mode: 'marquee',
+          pointerId,
+          pointerType,
+          startedAt: Date.now(),
           startWorld: world,
           curWorld: world
         };
@@ -1070,15 +1243,17 @@
 
     _handlePointerMove(e) {
       if (!this.activePointers.has(e.pointerId)) return;
+      const prev = this.activePointers.get(e.pointerId);
       const local = this._getLocalPt(e);
       this.activePointers.set(e.pointerId, {
         x: local.x,
         y: local.y,
         clientX: e.clientX,
-        clientY: e.clientY
+        clientY: e.clientY,
+        pointerType: (prev && prev.pointerType) || e.pointerType
       });
 
-      if (this._twoFingerScroll && this.activePointers.size === 2 && this.scrollContainer) {
+      if (this._twoFingerScroll && this.activePointers.size >= 2 && this.scrollContainer) {
         const pts = Array.from(this.activePointers.values());
         const midX = (pts[0].clientX + pts[1].clientX) / 2;
         const midY = (pts[0].clientY + pts[1].clientY) / 2;
@@ -1105,7 +1280,7 @@
         return;
       }
 
-      if (this.pinchState && this.activePointers.size === 2) {
+      if (this.pinchState && this.activePointers.size >= 2) {
         const pts = Array.from(this.activePointers.values());
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
@@ -1121,7 +1296,7 @@
         return;
       }
 
-      if (!this.dragState) return;
+      if (!this.dragState || (this.dragState.pointerId !== undefined && this.dragState.pointerId !== e.pointerId)) return;
       const world = this.screenToWorld(local.x, local.y);
 
       if (this.dragState.mode === 'pan') {
@@ -1253,7 +1428,7 @@
         this._touchScrollDrag = null;
         return;
       }
-      if (!this.dragState) return;
+      if (!this.dragState || (this.dragState.pointerId !== undefined && this.dragState.pointerId !== e.pointerId)) return;
       const st = this.dragState;
       this.dragState = null;
       this._updateCursor();
@@ -1284,7 +1459,24 @@
         if (!st.moved) {
           this.undoStack.pop();
           this._notifyHistory();
+          // Touch double-tap to edit text/sticky/shape
+          const hit = st.hitObj;
+          if (e.pointerType !== 'mouse' && hit && !hit.locked &&
+              (hit.type === 'text' || hit.type === 'sticky' || SHAPE_TYPES.has(hit.type))) {
+            const now = Date.now();
+            if (this._lastTap && this._lastTap.objId === hit.id &&
+                now - this._lastTap.time < 350 &&
+                Math.hypot(e.clientX - this._lastTap.x, e.clientY - this._lastTap.y) < 28) {
+              this._lastTap = null;
+              this._openTextEditor(hit);
+              return;
+            }
+            this._lastTap = { time: now, objId: hit.id, x: e.clientX, y: e.clientY };
+          } else {
+            this._lastTap = null;
+          }
         } else {
+          this._lastTap = null;
           this._notifyChange();
         }
       } else if (st.mode === 'resize' || st.mode === 'resizeLine' || st.mode === 'rotate') {
@@ -1345,12 +1537,13 @@
     _openTextEditor(obj) {
       if (!this.textarea) return;
       this.editingObjId = obj.id;
+      this._textEditOpenedAt = Date.now();
       const b = getObjBounds(obj);
       const tl = this.worldToScreen(b.x, b.y);
       const ta = this.textarea;
       const z = this.view.zoom;
-      const isMobileVw = typeof window !== 'undefined' && window.innerWidth < 768;
-      const fontSize = isMobileVw
+      const isTabletOrMobile = this._isCoarseInput() || (typeof window !== 'undefined' && window.innerWidth < 1024);
+      const fontSize = isTabletOrMobile
         ? Math.max(16, (obj.fontSize || 15) * z)
         : Math.max(11, (obj.fontSize || 15) * z);
       ta.style.display = 'block';
@@ -1363,13 +1556,17 @@
       ta.style.fontFamily = obj.fontFamily === 'serif' ? 'var(--font-serif)' : 'var(--font-sans)';
       ta.style.textAlign = SHAPE_TYPES.has(obj.type) ? 'center' : 'left';
       ta.value = obj.text || '';
-      setTimeout(() => {
+      try {
+        ta.focus({ preventScroll: true });
+      } catch (_) {
         ta.focus();
-        ta.select();
-        if (typeof ta.scrollIntoView === 'function') {
+      }
+      try { ta.select(); } catch (_) {}
+      requestAnimationFrame(() => {
+        if (this.editingObjId === obj.id && typeof ta.scrollIntoView === 'function') {
           try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (_) {}
         }
-      }, 10);
+      });
       this.requestRender();
     }
 

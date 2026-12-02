@@ -47,6 +47,8 @@
     max-width: 520px;
     max-height: 92vh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding: 0 0 40px;
     animation: modalSlideUp 0.38s var(--ease-out-expo) forwards;
     box-shadow: 0 -16px 64px rgba(0, 0, 0, 0.3);
@@ -406,6 +408,8 @@
     max-width: 520px;
     max-height: 88vh;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding-bottom: 40px;
     animation: modalSlideUp 0.5s var(--ease-out-expo) forwards;
     box-shadow: 0 -20px 60px rgba(0, 0, 0, 0.35);
@@ -603,6 +607,7 @@
     align-items: center;
     gap: 16px;
     z-index: 9999;
+    pointer-events: none;
     opacity: 0;
     box-shadow: var(--shadow-lg);
     border: 1.5px solid var(--accent);
@@ -834,6 +839,7 @@
     align-items: center;
     gap: 20px;
     z-index: 9999;
+    pointer-events: none;
     opacity: 0;
     box-shadow: 0 12px 48px rgba(0, 0, 0, 0.4);
     border: 2px solid #f1c40f;
@@ -1566,6 +1572,7 @@
   right: 16px;
   top: 60px;
   z-index: 99990;
+  pointer-events: none;
   display: flex;
   align-items: center;
   gap: 10px;

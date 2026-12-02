@@ -55,8 +55,8 @@ button {
     cursor: pointer;
 }
 
-button:active {
-    transform: scale(0.94);
+button:not(.nb-dock-tab):not(.book-card):not(.dict-entry-card):not(.quest-item):not(.nb-paper-card):active {
+    transform: scale(0.96);
     transition: transform 0.1s ease;
 }
 
@@ -90,7 +90,6 @@ button:active {
     overflow: hidden;
     background: var(--bg);
     z-index: 1;
-    will-change: transform, opacity, filter;
 }
 
 .screen.active {
@@ -149,6 +148,8 @@ button:active {
 .home-content {
     flex: 1;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     padding: 16px;
     display: flex;
     flex-direction: column;
@@ -1428,6 +1429,8 @@ button:active {
 .mode-scroll {
     flex: 1;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
     padding: 16px;
     display: flex;
     flex-direction: column;

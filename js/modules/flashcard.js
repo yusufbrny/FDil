@@ -9,7 +9,6 @@ let _pvMode = false;
 let _flashHistory = [];
 let _fcAutoSpeak = localStorage.getItem('ydt_fc_autospeak') === '1';
 let _fcKeyListenerBound = false;
-let _fcLastTouchTime = 0;
 
 function _bindFlashKeys() {
   if (_fcKeyListenerBound) return;
@@ -369,18 +368,19 @@ function renderWordMetaChips(word, darkBg = false) {
 }
 
 // ===== TOUCH/MOUSE DRAG SWIPE =====
-let flashTouchHandled = false;
-
 function initFlashDrag() {
   const fc = document.getElementById('fc');
   if (!fc) return;
 
-  let startX = 0, startY = 0, curX = 0;
+  let activePointerId = null;
+  let startX = 0, startY = 0, curX = 0, curY = 0;
   let isDragging = false;
   let intentLocked = false;
   let dragActive = false;
   const SWIPE_THRESHOLD = 80;
-  const DRAG_START_MIN = 10;
+  const INTENT_MIN = 10;
+  const DRAG_START_MIN = 12;
+  const TAP_MAX_MOVE = 14;
 
   function resetOverlays() {
     const overlayL = document.getElementById('fc-overlay-left');
@@ -408,28 +408,42 @@ function initFlashDrag() {
     resetOverlays();
   }
 
-  function onStart(x, y) {
-    if (_fcSwiping) return;
-    startX = x; startY = y; curX = x;
-    isDragging = true; intentLocked = false; dragActive = false;
+  function detachWindowListeners() {
+    window.removeEventListener('pointermove', onPointerMove);
+    window.removeEventListener('pointerup', onPointerUp);
+    window.removeEventListener('pointercancel', onPointerCancel);
   }
 
-  function onMove(x, y) {
-    if (!isDragging || _fcSwiping) return;
-    const dx = x - startX;
-    const dy = y - startY;
+  function releaseCaptureSafe(pointerId) {
+    try {
+      if (fc.hasPointerCapture && fc.hasPointerCapture(pointerId)) {
+        fc.releasePointerCapture(pointerId);
+      }
+    } catch (_) {}
+  }
+
+  function onPointerMove(e) {
+    if (!isDragging || e.pointerId !== activePointerId || _fcSwiping) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    curX = e.clientX;
+    curY = e.clientY;
 
     if (!intentLocked) {
-      const adx = Math.abs(dx), ady = Math.abs(dy);
-      if (adx < 5 && ady < 5) return;
-      if (ady > adx * 1.2) { intentLocked = 'vertical'; isDragging = false; return; }
+      if (adx < INTENT_MIN && ady < INTENT_MIN) return;
+      if (ady > adx * 1.35) {
+        intentLocked = 'vertical';
+        return;
+      }
       intentLocked = 'horizontal';
+      try { fc.setPointerCapture(e.pointerId); } catch (_) {}
     }
     if (intentLocked !== 'horizontal') return;
 
-    if (Math.abs(dx) >= DRAG_START_MIN) dragActive = true;
+    if (adx >= DRAG_START_MIN) dragActive = true;
     if (!dragActive) return;
-    curX = x;
 
     const rot = Math.min(18, Math.max(-18, dx / 12));
     const isFlipped = fc.classList.contains('flipped');
@@ -437,7 +451,7 @@ function initFlashDrag() {
     fc.style.transition = 'none';
     fc.style.transform = `translateX(${dx}px) rotate(${rot}deg)${isFlipped ? ' rotateY(180deg)' : ''}`;
 
-    const progress = Math.min(1, Math.abs(dx) / SWIPE_THRESHOLD);
+    const progress = Math.min(1, adx / SWIPE_THRESHOLD);
     const overlayL = document.getElementById('fc-overlay-left');
     const overlayR = document.getElementById('fc-overlay-right');
     const btnW = document.getElementById('btn-wrong');
@@ -455,21 +469,29 @@ function initFlashDrag() {
     }
   }
 
-  function finishGesture(isTouch) {
-    if (!isDragging) return;
+  function onPointerUp(e) {
+    if (!isDragging || e.pointerId !== activePointerId) return;
+    detachWindowListeners();
+    releaseCaptureSafe(e.pointerId);
+    activePointerId = null;
     isDragging = false;
-    const wasDrag = dragActive;
-    dragActive = false;
 
+    const wasDrag = dragActive;
+    const lock = intentLocked;
+    dragActive = false;
+    intentLocked = false;
+
+    const totalMove = Math.hypot(e.clientX - startX, e.clientY - startY);
     if (!wasDrag) {
       resetOverlays();
-      flipCard();
+      if (lock !== 'vertical' || totalMove <= TAP_MAX_MOVE) {
+        flipCard();
+      }
       return;
     }
 
     const dx = curX - startX;
     if (dx < -SWIPE_THRESHOLD) {
-      const btnRight = document.getElementById('btn-right');
       const btnWrong = document.getElementById('btn-wrong');
       if (btnWrong && typeof btnWrong.getAttribute('onclick') === 'string' && btnWrong.getAttribute('onclick').includes('srSwipe')) {
         srSwipe('wrong');
@@ -488,47 +510,36 @@ function initFlashDrag() {
     }
   }
 
-  function onCancel() {
-    isDragging = false; dragActive = false; intentLocked = false;
-    snapBack();
+  function onPointerCancel(e) {
+    if (!isDragging || e.pointerId !== activePointerId) return;
+    detachWindowListeners();
+    releaseCaptureSafe(e.pointerId);
+    activePointerId = null;
+    isDragging = false;
+    const wasDrag = dragActive;
+    dragActive = false;
+    intentLocked = false;
+    if (wasDrag) snapBack();
+    else resetOverlays();
   }
 
-  fc.addEventListener('touchstart', e => {
+  fc.addEventListener('pointerdown', e => {
+    if (_fcSwiping || activePointerId !== null) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target.closest('button, a, .no-flip')) return;
-    const t = e.touches[0];
-    onStart(t.clientX, t.clientY);
-  }, { passive: true });
 
-  fc.addEventListener('touchmove', e => {
-    if (!isDragging) return;
-    const t = e.touches[0];
-    onMove(t.clientX, t.clientY);
-    if (dragActive) e.preventDefault();
-  }, { passive: false });
+    activePointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    curX = startX;
+    curY = startY;
+    isDragging = true;
+    intentLocked = false;
+    dragActive = false;
 
-  fc.addEventListener('touchend', e => {
-    if (!isDragging) return;
-    _fcLastTouchTime = Date.now();
-    if (e.cancelable) e.preventDefault();
-    finishGesture(true);
-  }, { passive: false });
-
-  fc.addEventListener('touchcancel', onCancel);
-
-  fc.addEventListener('mousedown', e => {
-    if (e.button !== 0) return;
-    if (Date.now() - _fcLastTouchTime < 450) return;
-    if (e.target.closest('button, a, .no-flip')) return;
-    onStart(e.clientX, e.clientY);
-    const moveHandler = ev => onMove(ev.clientX, ev.clientY);
-    const upHandler = () => {
-      document.removeEventListener('mousemove', moveHandler);
-      document.removeEventListener('mouseup', upHandler);
-      finishGesture(false);
-    };
-    document.addEventListener('mousemove', moveHandler);
-    document.addEventListener('mouseup', upHandler);
-    e.preventDefault();
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
   });
 }
 

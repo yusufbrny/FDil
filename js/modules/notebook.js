@@ -1132,8 +1132,9 @@
 
   function updateVisualViewport() {
     if (!dom.drawer) return;
-    if (window.visualViewport && ui.isOpen && window.innerWidth < 768) {
-      const vv = window.visualViewport;
+    const vv = window.visualViewport;
+    const keyboardOpen = !!(vv && vv.height < window.innerHeight - 80);
+    if (vv && ui.isOpen && (window.innerWidth < 768 || keyboardOpen)) {
       dom.drawer.style.setProperty('--nb-vvh', Math.round(vv.height) + 'px');
       dom.drawer.style.setProperty('--nb-vvt', Math.round(vv.offsetTop) + 'px');
     } else {
@@ -1477,7 +1478,7 @@
     dom.bookPaperSelect.value = bookDraft.defaultPaper;
     syncBookModalPickers();
     dom.bookModal.classList.add('is-open');
-    setTimeout(() => dom.bookNameInput.focus(), 20);
+    try { dom.bookNameInput.focus({ preventScroll: true }); } catch (_) { dom.bookNameInput.focus(); }
   }
 
   function syncBookModalPickers() {
@@ -1534,7 +1535,7 @@
     dom.confirmOk.textContent = cfg.confirmLabel || 'Onayla';
     pendingConfirmAction = typeof cfg.onConfirm === 'function' ? cfg.onConfirm : null;
     dom.confirmModal.classList.add('is-open');
-    setTimeout(() => dom.confirmOk.focus(), 20);
+    try { dom.confirmOk.focus({ preventScroll: true }); } catch (_) { dom.confirmOk.focus(); }
   }
 
   function closeConfirmModal() {
@@ -1856,13 +1857,14 @@
         startY: e.clientY,
         offsetX: e.clientX - rect.left,
         offsetY: e.clientY - rect.top,
+        threshold: e.pointerType === 'touch' ? 14 : 6,
         moved: false
       };
     });
     window.addEventListener('pointermove', (e) => {
       if (!dockDrag || e.pointerId !== dockDrag.id) return;
       const dist = Math.hypot(e.clientX - dockDrag.startX, e.clientY - dockDrag.startY);
-      if (!dockDrag.moved && dist > 6) {
+      if (!dockDrag.moved && dist > dockDrag.threshold) {
         dockDrag.moved = true;
         dom.dock.classList.add('is-dragging');
         dom.zones.classList.add('is-visible');
@@ -1878,7 +1880,7 @@
         highlightSnapZone(getNearestCorner(e.clientX, e.clientY));
       }
     });
-    window.addEventListener('pointerup', (e) => {
+    const finishDockDrag = (e, cancelled) => {
       if (!dockDrag || e.pointerId !== dockDrag.id) return;
       const wasMoved = dockDrag.moved;
       dockDrag = null;
@@ -1888,14 +1890,25 @@
       dom.dock.style.top = '';
       dom.dock.style.right = '';
       dom.dock.style.bottom = '';
+      if (cancelled) return;
       if (wasMoved) setNotebookCorner(getNearestCorner(e.clientX, e.clientY));
       else openNotebook();
+    };
+    window.addEventListener('pointerup', (e) => finishDockDrag(e, false));
+    window.addEventListener('pointercancel', (e) => finishDockDrag(e, true));
+    dom.dock.addEventListener('lostpointercapture', (e) => finishDockDrag(e, true));
+    dom.dock.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openNotebook();
+      }
     });
 
     // 2. Draggable Drawer Header (tablet/desktop) & Sheet Grabber (mobile)
     let headerDrag = null;
     dom.header.addEventListener('pointerdown', (e) => {
       if (ui.isFullscreen || window.innerWidth < 640) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (e.target.closest('button, input, select, label, a, .nb-popover')) return;
       try { dom.header.setPointerCapture(e.pointerId); } catch (_) {}
       const rect = dom.drawer.getBoundingClientRect();
@@ -1905,13 +1918,14 @@
         startY: e.clientY,
         offsetX: e.clientX - rect.left,
         offsetY: e.clientY - rect.top,
+        threshold: e.pointerType === 'touch' ? 14 : 8,
         moved: false
       };
     });
     window.addEventListener('pointermove', (e) => {
       if (!headerDrag || e.pointerId !== headerDrag.id) return;
       const dist = Math.hypot(e.clientX - headerDrag.startX, e.clientY - headerDrag.startY);
-      if (!headerDrag.moved && dist > 8) {
+      if (!headerDrag.moved && dist > headerDrag.threshold) {
         headerDrag.moved = true;
         dom.drawer.classList.add('is-header-dragging');
         dom.zones.classList.add('is-visible');
@@ -1927,7 +1941,7 @@
         highlightSnapZone(getNearestCorner(e.clientX, e.clientY));
       }
     });
-    window.addEventListener('pointerup', (e) => {
+    const finishHeaderDrag = (e, cancelled) => {
       if (!headerDrag || e.pointerId !== headerDrag.id) return;
       const wasMoved = headerDrag.moved;
       headerDrag = null;
@@ -1937,9 +1951,12 @@
       dom.drawer.style.top = '';
       dom.drawer.style.right = '';
       dom.drawer.style.bottom = '';
-      if (wasMoved) setNotebookCorner(getNearestCorner(e.clientX, e.clientY));
+      if (!cancelled && wasMoved) setNotebookCorner(getNearestCorner(e.clientX, e.clientY));
       else applyUILayout();
-    });
+    };
+    window.addEventListener('pointerup', (e) => finishHeaderDrag(e, false));
+    window.addEventListener('pointercancel', (e) => finishHeaderDrag(e, true));
+    dom.header.addEventListener('lostpointercapture', (e) => finishHeaderDrag(e, true));
 
     dom.header.addEventListener('dblclick', (e) => {
       if (e.target.closest('button, input, select, label, a, .nb-popover')) return;
@@ -2013,13 +2030,16 @@
       dom.drawer.style.setProperty('--nb-h', ui.height + 'px');
       syncPaperBackground();
     });
-    window.addEventListener('pointerup', (e) => {
+    const finishResizeDrag = (e) => {
       if (!resizeDrag || e.pointerId !== resizeDrag.id) return;
       resizeDrag = null;
       dom.drawer.classList.remove('is-resizing');
       saveUI();
       syncPaperBackground();
-    });
+    };
+    window.addEventListener('pointerup', finishResizeDrag);
+    window.addEventListener('pointercancel', finishResizeDrag);
+    dom.resizeHandle.addEventListener('lostpointercapture', finishResizeDrag);
 
     // 4. Header Controls & Popovers
     dom.closeBtn.addEventListener('click', closeNotebook);
@@ -2073,7 +2093,10 @@
       });
     }
     if (dom.popoverScrim) {
-      dom.popoverScrim.addEventListener('click', closePopovers);
+      dom.popoverScrim.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closePopovers();
+      });
     }
 
     dom.cornerPopover.querySelectorAll('.nb-corner-opt').forEach(opt => {
@@ -2464,8 +2487,9 @@
     document.getElementById('nb-page-dup').addEventListener('click', () => duplicatePage(getActiveNotebook().activePageIndex || 0));
     dom.pageDel.addEventListener('click', () => deletePage(getActiveNotebook().activePageIndex || 0));
 
-    dom.drawer.addEventListener('pointerdown', (e) => {
-      if (!e.target.closest('.nb-popover, #nb-paper-btn, #nb-corner-btn, #nb-export-btn, #nb-more-btn, #nb-style-popover-btn, #nb-shapes-btn, #nb-lines-btn, #nb-eraser-btn, #nb-page-add, #nb-sidebar-newpage-btn')) {
+    dom.drawer.addEventListener('click', (e) => {
+      if (!activePopover) return;
+      if (!e.target.closest('.nb-popover, .nb-popover-scrim, #nb-paper-btn, #nb-corner-btn, #nb-export-btn, #nb-more-btn, #nb-style-popover-btn, #nb-shapes-btn, #nb-lines-btn, #nb-eraser-btn, #nb-page-add, #nb-sidebar-newpage-btn')) {
         closePopovers();
       }
     });

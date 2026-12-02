@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fdil-v20';
+const CACHE_NAME = 'fdil-v21';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -86,13 +86,14 @@ self.addEventListener('fetch', (event) => {
         return response;
       }).catch(() => {
         return caches.match(event.request).then((cachedResponse) => {
-          if (cachedResponse) {
-            return cachedResponse;
-          }
-          if (event.request.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-          return new Response('Offline', { status: 503 });
+          if (cachedResponse) return cachedResponse;
+          return caches.match(event.request, { ignoreSearch: true }).then((ignoredMatch) => {
+            if (ignoredMatch) return ignoredMatch;
+            if (event.request.mode === 'navigate') {
+              return caches.match('./index.html');
+            }
+            return new Response('Offline', { status: 503 });
+          });
         });
       })
     );
@@ -104,25 +105,30 @@ self.addEventListener('fetch', (event) => {
       if (cachedResponse) {
         return cachedResponse;
       }
+      return caches.match(event.request, { ignoreSearch: true }).then((ignoredMatch) => {
+        if (ignoredMatch) {
+          return ignoredMatch;
+        }
 
-      return fetch(event.request).then((response) => {
-        if (!response || response.status !== 200) {
+        return fetch(event.request).then((response) => {
+          if (!response || response.status !== 200) {
+            return response;
+          }
+
+          if (response.type === 'basic' || response.type === 'cors') {
+            const responseToCache = response.clone();
+            caches.open(CACHE_NAME).then((cache) => {
+              cache.put(event.request, responseToCache);
+            });
+          }
+
           return response;
-        }
-
-        if (response.type === 'basic' || response.type === 'cors') {
-          const responseToCache = response.clone();
-          caches.open(CACHE_NAME).then((cache) => {
-            cache.put(event.request, responseToCache);
-          });
-        }
-
-        return response;
-      }).catch(() => {
-        if (event.request.mode === 'navigate') {
-          return caches.match('./index.html');
-        }
-        return new Response('Offline', { status: 503 });
+        }).catch(() => {
+          if (event.request.mode === 'navigate') {
+            return caches.match('./index.html');
+          }
+          return new Response('Offline', { status: 503 });
+        });
       });
     })
   );
