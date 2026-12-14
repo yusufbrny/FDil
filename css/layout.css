@@ -15,6 +15,10 @@
 }
 
 .header-logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
     font-size: 19px;
     font-weight: 800;
     color: var(--accent);

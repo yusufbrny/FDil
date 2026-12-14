@@ -1,8 +1,10 @@
-const CACHE_NAME = 'fdil-v23';
+const CACHE_NAME = 'fdil-v24';
 const STATIC_ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './favicon.svg',
+  './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png',
   './icon-512-maskable.png',

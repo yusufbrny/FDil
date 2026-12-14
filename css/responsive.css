@@ -1254,6 +1254,13 @@
 @media (max-width: 359px) {
     .header-logo {
         font-size: 16px;
+        gap: 5px;
+    }
+
+    .logo-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
     }
 
     .header-btn {

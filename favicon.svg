@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="fdil-bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#527A2C"/>
+      <stop offset="52%" stop-color="#3B5D1C"/>
+      <stop offset="100%" stop-color="#233C0F"/>
+    </linearGradient>
+    <radialGradient id="fdil-wash" cx="0.22" cy="0.18" r="0.72">
+      <stop offset="0%" stop-color="#76A846" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#76A846" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fdil-spine" x1="262" y1="150" x2="312" y2="362" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D7E9C8"/>
+      <stop offset="100%" stop-color="#C2DBAF"/>
+    </linearGradient>
+    <linearGradient id="fdil-fold-top" x1="287" y1="164" x2="275" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E340C" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#1E340C" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="fdil-fold-bot" x1="287" y1="348" x2="275" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E340C" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#1E340C" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Continuous rounded-square tile -->
+  <rect x="0" y="0" width="512" height="512" rx="114" fill="url(#fdil-bg)"/>
+  <rect x="0" y="0" width="512" height="512" rx="114" fill="url(#fdil-wash)"/>
+  <rect x="1.5" y="1.5" width="509" height="509" rx="112.5" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+
+  <!-- FD Monogram -->
+  <g>
+    <!-- F: Sculpted editorial flashcard corner + nib-angled crossbars -->
+    <path fill="#FFFFFF" d="M 92 162 C 92 139 107 128 130 128 L 234 128 L 220 178 L 144 178 L 144 230 L 216 230 L 202 278 L 144 278 L 144 370 Q 144 384 130 384 L 106 384 Q 92 384 92 370 Z"/>
+
+    <!-- D Spine: Recessed folded-page binding plane tucked cleanly inside outer D -->
+    <path fill="url(#fdil-spine)" d="M 262 146 L 312 172 L 312 340 L 262 366 Z"/>
+
+    <!-- Pixel-aligned fold shadows directly under the angled paper folds -->
+    <path fill="url(#fdil-fold-top)" d="M 262 152 L 312 178 L 312 204 L 262 178 Z"/>
+    <path fill="url(#fdil-fold-bot)" d="M 262 360 L 312 334 L 312 308 L 262 334 Z"/>
+
+    <!-- D Bowl: Sweeping superellipse page wrap overlapping spine with crisp fold angle -->
+    <path fill="#FFFFFF" d="M 262 142 Q 262 128 276 128 L 320 128 C 380 128 420 177 420 256 C 420 335 380 384 320 384 L 276 384 Q 262 384 262 370 L 262 360 L 312 334 L 320 334 C 350 334 370 304 370 256 C 370 208 350 178 320 178 L 312 178 L 262 152 Z"/>
+  </g>
+</svg>
