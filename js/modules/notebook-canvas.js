@@ -305,6 +305,7 @@
       this._onWheel = this._handleWheel.bind(this);
       this._onDblClick = this._handleDblClick.bind(this);
       this._onTouchPrevent = (e) => {
+        if (!this._isInteractable()) return;
         if (e.cancelable) e.preventDefault();
       };
       this._onLostPointerCapture = (e) => {
@@ -882,7 +883,14 @@
       return false;
     }
 
+    _isInteractable() {
+      const drawer = this.stage && this.stage.closest('.nb-drawer');
+      if (drawer && !drawer.classList.contains('is-open')) return false;
+      return true;
+    }
+
     _handlePointerDown(e) {
+      if (!this._isInteractable()) return;
       // True stylus palm rejection: ignore touch events while pen is actively drawing
       if (e.pointerType === 'touch' && this.dragState && this.dragState.pointerType === 'pen') {
         return;

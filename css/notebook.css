@@ -54,6 +54,7 @@ html.nb-scroll-locked body {
 
 .nb-dock-tab.is-hidden {
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     transform: scale(0.9);
 }
@@ -118,11 +119,14 @@ html.nb-scroll-locked body {
     z-index: 820;
     pointer-events: none;
     opacity: 0;
-    transition: opacity 0.16s ease;
+    visibility: hidden;
+    transition: opacity 0.16s ease, visibility 0s linear 0.16s;
 }
 
 .nb-snap-zones.is-visible {
     opacity: 1;
+    visibility: visible;
+    transition: opacity 0.16s ease, visibility 0s linear 0s;
 }
 
 .nb-snap-zone {
@@ -166,13 +170,16 @@ html.dark .nb-snap-zone {
     z-index: 840;
     background: rgba(12, 16, 11, 0.36);
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
-    transition: opacity 0.2s ease;
+    transition: opacity 0.2s ease, visibility 0s linear 0.2s;
 }
 
 .nb-backdrop.is-visible {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
+    transition: opacity 0.2s ease, visibility 0s linear 0s;
 }
 
 /* ── Main Drawer Shell (Base: Mobile Bottom Sheet) ── */
@@ -197,12 +204,14 @@ html.dark .nb-snap-zone {
     flex-direction: column;
     overflow: hidden;
     opacity: 0;
+    visibility: hidden;
     pointer-events: none;
     transform: translate3d(0, 102%, 0);
     transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
                 opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
                 width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
-                height 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+                height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0.28s;
 }
 
 .nb-drawer.is-resizing,
@@ -213,8 +222,19 @@ html.dark .nb-snap-zone {
 
 .nb-drawer.is-open {
     opacity: 1;
+    visibility: visible;
     pointer-events: auto;
     transform: translate3d(0, 0, 0);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+                opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                height 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                visibility 0s linear 0s;
+}
+
+.nb-drawer:not(.is-open),
+.nb-drawer:not(.is-open) * {
+    pointer-events: none !important;
 }
 
 .nb-drawer.is-fullscreen {
@@ -1133,7 +1153,7 @@ html.dark .nb-snap-zone {
     -webkit-touch-callout: none;
 }
 
-.nb-paper-sheet.is-draw-mode .nb-canvas {
+.nb-drawer.is-open .nb-paper-sheet.is-draw-mode .nb-canvas {
     pointer-events: auto;
     touch-action: none;
 }
@@ -1833,6 +1853,7 @@ html.dark .nb-paper-thumb {
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
     .nb-backdrop.is-visible {
         opacity: 0;
+        visibility: hidden;
         pointer-events: none;
     }
 

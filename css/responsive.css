@@ -1196,7 +1196,9 @@
     .unit-card:hover,
     .home-card:hover,
     .book-card:hover,
-    .dict-entry-card:hover {
+    .dict-entry-card:hover,
+    .wk-home-card:hover,
+    .wk-tech-card:hover {
         transform: none;
         box-shadow: var(--shadow-sm);
         border-color: var(--border);

@@ -1153,6 +1153,8 @@
 
     dom.drawer.classList.toggle('is-open', !!ui.isOpen);
     dom.drawer.classList.toggle('is-fullscreen', !!(ui.isOpen && ui.isFullscreen));
+    dom.drawer.inert = !ui.isOpen;
+    dom.drawer.setAttribute('aria-hidden', ui.isOpen ? 'false' : 'true');
     dom.dock.classList.toggle('is-hidden', !!ui.isOpen);
     dom.backdrop.classList.toggle('is-visible', !!ui.isOpen);
     dom.sidebar.classList.toggle('is-open', !!ui.sidebarOpen);
@@ -1197,7 +1199,10 @@
   }
 
   function closeNotebook() {
-    if (canvasCtrl) canvasCtrl.commitTextEdit();
+    if (canvasCtrl) {
+      canvasCtrl.commitTextEdit();
+      canvasCtrl._resetInteractionState();
+    }
     closePopovers();
     ui.isOpen = false;
     saveUI();

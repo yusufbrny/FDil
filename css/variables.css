@@ -191,6 +191,7 @@ html.light {
 
 button, a, input, select, textarea, [role="button"],
 .home-card, .mode-card, .unit-card, .mc-opt, .wkd-opt,
+.wk-home-card, .wk-tech-card, .book-card, .dict-entry-card,
 .learn-item, .pill, .reading-kw {
     touch-action: manipulation;
 }
