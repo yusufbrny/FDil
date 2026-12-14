@@ -1,4 +1,4 @@
-const CACHE_NAME = 'fdil-v22';
+const CACHE_NAME = 'fdil-v23';
 const STATIC_ASSETS = [
   './',
   './index.html',
